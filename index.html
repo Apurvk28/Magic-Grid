@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Magic Grid</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000;
+      overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+    }
+
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video { display: none; }
+
+    canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── Top status bar ── */
+    #status-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(180deg, rgba(0,0,0,0.7) 0%, transparent 100%);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    #title {
+      font-size: 18px;
+      font-weight: 600;
+      background: linear-gradient(90deg, #ffffff, #c77dff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: 0.5px;
+    }
+
+    #status-dot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.7);
+    }
+
+    #dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #555;
+      transition: background 0.4s;
+    }
+    #dot.ready  { background: #00e676; box-shadow: 0 0 8px #00e676; }
+    #dot.active { background: #c77dff; box-shadow: 0 0 8px #c77dff; }
+
+    /* ── Splash / loading overlay ── */
+    #splash {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      z-index: 20;
+      transition: opacity 0.8s ease;
+    }
+    #splash.fade-out { opacity: 0; pointer-events: none; }
+
+    #splash h1 {
+      font-size: 36px;
+      font-weight: 700;
+      background: linear-gradient(135deg, #ffffff 0%, #c77dff 60%, #7b2fff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-align: center;
+    }
+
+    #splash p {
+      color: rgba(255,255,255,0.5);
+      font-size: 15px;
+      text-align: center;
+      max-width: 320px;
+      line-height: 1.6;
+    }
+
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid rgba(199,125,255,0.2);
+      border-top-color: #c77dff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Bottom hint ── */
+    #hint {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255,255,255,0.35);
+      font-size: 13px;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 1s;
+    }
+    #hint.hidden { opacity: 0; }
+
+    /* ── Color mode toggle ── */
+    #controls {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .ctrl-btn {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.7);
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      backdrop-filter: blur(8px);
+    }
+    .ctrl-btn:hover { background: rgba(199,125,255,0.25); color: #fff; border-color: #c77dff; }
+    .ctrl-btn.active { background: rgba(199,125,255,0.3); color: #fff; border-color: #c77dff; }
+    .theme-btn.active[data-theme="rainbow"]{ border-color: #f472b6; color: #fbcfe8; background: rgba(244,114,182,0.15); }
+
+#built-by { position: fixed; bottom: 24px; left: 24px; z-index: 10; font-size: 13px; font-weight: 600; color: #fff; text-decoration: none; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 50px; backdrop-filter: blur(10px); transition: all 0.2s ease; }
+#built-by:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.3); }
+
+#mode-toggle {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  background: rgba(0,0,0,0.6);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 50px;
+  padding: 4px;
+  backdrop-filter: blur(20px);
+}
+.mode-btn {
+  cursor: pointer;
+  border: none;
+  border-radius: 40px;
+  padding: 8px 24px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: rgba(255,255,255,0.5);
+  background: transparent;
+  transition: all 0.2s ease;
+}
+.mode-btn.active { color: #fff; background: rgba(255,255,255,0.15); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+
+#clear-btn {
+  display: none;
+  cursor: pointer;
+  border: none;
+  border-radius: 40px;
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #ff6b6b;
+  background: rgba(255,107,107,0.15);
+  transition: all 0.2s ease;
+  margin-left: 8px;
+}
+#clear-btn:hover { background: rgba(255,107,107,0.3); color: #fff; }
+  </style>
+</head>
+<body>
+
+<div id="splash">
+  <h1>✨ Magic Grid</h1>
+  <p>Loading AI hand tracking model…<br/>This takes a few seconds on first load.</p>
+  <div class="spinner"></div>
+</div>
+
+<!-- SCENE -->
+<div id="scene">
+  <video id="vid" autoplay muted playsinline></video>
+  <canvas id="cv"></canvas>
+
+  <a id="built-by" href="https://x.com/KhairnarApurv" target="_blank">✦ Built by Apurv</a>
+
+  <div id="mode-toggle">
+    <button class="mode-btn active" id="mode-magic" onclick="setMode('magic')">Magic Hands</button>
+    <button class="mode-btn" id="mode-draw" onclick="setMode('draw')">Draw</button>
+    <button id="clear-btn" onclick="drawingPaths=[]">Clear</button>
+  </div>
+</div>
+
+<div id="status-bar">
+  <span id="title">Magic Grid</span>
+  <span id="status-dot">
+    <span id="dot"></span>
+    <span id="status-text">Loading…</span>
+  </span>
+</div>
+
+<div id="hint" class="hint-label">Move your hands in front of the camera</div>
+
+<div id="controls">
+  <button class="ctrl-btn active" id="btn-purple" onclick="setTheme('purple')">Purple</button>
+  <button class="ctrl-btn" id="btn-gold"   onclick="setTheme('gold')">Gold</button>
+  <button class="ctrl-btn" id="btn-cyan"   onclick="setTheme('cyan')">Cyan</button>
+  <button class="ctrl-btn" id="btn-rainbow" onclick="setTheme('rainbow')">Rainbow</button>
+</div>
+
+
+
+<!-- MediaPipe via CDN — no install needed -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+
+
+// ════════════════════════════════════════════
+//  Config
+// ════════════════════════════════════════════
+const THEMES = {
+  purple:  { tip: '#ffffff', mid: '#d4a0ff', base: '#7b2fff', glow: '#c77dff' },
+  gold:    { tip: '#ffffff', mid: '#ffe580', base: '#ff9500', glow: '#ffd700' },
+  cyan:    { tip: '#ffffff', mid: '#a0f0ff', base: '#00b4d8', glow: '#00e5ff' },
+  rainbow: null   // handled dynamically
+};
+// ── State
+let currentTheme = 'purple';
+let currentMode = 'magic';
+let drawingPaths = [];
+let currentPaths = [null, null];
+
+function setMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('mode-' + mode).classList.add('active');
+  const hLabel = document.querySelector('.hint-label');
+  if(mode === 'draw') {
+    if(hLabel) hLabel.textContent = 'Use index fingers only to draw';
+    document.getElementById('clear-btn').style.display = 'block';
+  } else {
+    if(hLabel) hLabel.textContent = 'Move your hands in front of the camera';
+    document.getElementById('clear-btn').style.display = 'none';
+  }
+}
+
+function getDist(p1, p2) {
+  return Math.sqrt((p1.x - p2.x)**2 + (p1.y - p2.y)**2);
+}
+
+function isIndexUp(lm) {
+  const w = lm[0];
+  const indexExt = getDist(w, lm[8]) > getDist(w, lm[6]);
+  const midFolded = getDist(w, lm[12]) < getDist(w, lm[10]);
+  const ringFolded = getDist(w, lm[16]) < getDist(w, lm[14]);
+  const pinkyFolded = getDist(w, lm[20]) < getDist(w, lm[18]);
+  return indexExt && midFolded && ringFolded && pinkyFolded;
+}
+
+function setTheme(name) {
+  currentTheme = name;
+  document.querySelectorAll('.ctrl-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('btn-' + name).classList.add('active');
+}
+
+function getThemeColors(idx) {
+  if (currentTheme === 'rainbow') {
+    const hue = (idx * 45) % 360;
+    const hue2 = (hue + 60) % 360;
+    return { tip: '#fff', mid: `hsl(${hue},100%,80%)`, base: `hsl(${hue2},100%,50%)`, glow: `hsl(${hue},100%,65%)` };
+  }
+  return THEMES[currentTheme];
+}
+
+// ════════════════════════════════════════════
+//  Canvas setup
+// ════════════════════════════════════════════
+const video  = document.getElementById('vid');
+const canvas = document.getElementById('cv');
+const ctx    = canvas.getContext('2d');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ════════════════════════════════════════════
+//  Particle system
+// ════════════════════════════════════════════
+const MAX_PARTICLES = 600;
+let particles = [];
+
+function spawnParticle(x, y, color) {
+  if (particles.length >= MAX_PARTICLES) return;
+  const angle  = Math.random() * Math.PI * 2;
+  const speed  = Math.random() * 2.5 + 0.5;
+  particles.push({
+    x, y,
+    vx: Math.cos(angle) * speed * 0.6,
+    vy: Math.sin(angle) * speed - 1.5,   // slight upward drift
+    life: 1,
+    decay: Math.random() * 0.025 + 0.015,
+    size: Math.random() * 2.5 + 0.8,
+    color
+  });
+}
+
+function drawParticles() {
+  const alive = [];
+  for (const p of particles) {
+    p.x   += p.vx;
+    p.y   += p.vy;
+    p.vy  += 0.04;          // gentle gravity
+    p.life -= p.decay;
+    if (p.life <= 0) continue;
+
+    ctx.save();
+    ctx.globalAlpha = p.life * p.life;
+    ctx.shadowBlur  = 6;
+    ctx.shadowColor = p.color;
+    ctx.fillStyle   = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    alive.push(p);
+  }
+  particles = alive;
+}
+
+// ════════════════════════════════════════════
+//  Drawing helpers
+// ════════════════════════════════════════════
+
+// Draw a single glowing thread strand with slight wobble
+function drawStrand(x1, y1, x2, y2, colorStart, colorEnd, glowColor, width, alpha, wobble) {
+  const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+  grad.addColorStop(0, colorStart);
+  grad.addColorStop(1, colorEnd);
+
+  // Control point for subtle curve
+  const mx = (x1 + x2) / 2 + wobble * Math.sin(Date.now() * 0.003);
+  const my = (y1 + y2) / 2 + wobble * Math.cos(Date.now() * 0.002);
+
+  ctx.save();
+  ctx.globalAlpha  = alpha;
+  ctx.strokeStyle  = grad;
+  ctx.lineWidth    = width;
+  ctx.lineCap      = 'round';
+  ctx.shadowBlur   = 18;
+  ctx.shadowColor  = glowColor;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Draw a multi-strand fiber-optic style thread between two points
+function drawThread(p1, p2, themeColors, handIdx) {
+  const { tip, mid, base, glow } = themeColors;
+  const STRANDS = 5;
+
+  for (let s = 0; s < STRANDS; s++) {
+    const wobble = (s - 2) * 4;  // spread the strands
+    const w      = s === 2 ? 1.8 : 0.9;
+    const a      = s === 2 ? 0.9 : 0.45;
+    drawStrand(p1.x, p1.y, p2.x, p2.y, tip, base, glow, w, a, wobble);
+  }
+
+  // Bright core line
+  drawStrand(p1.x, p1.y, p2.x, p2.y, '#fff', mid, '#fff', 0.6, 0.95, 0);
+}
+
+// Sparkle dot at a landmark
+function drawSparkle(x, y, glowColor, size = 6) {
+  // Outer glow ring
+  ctx.save();
+  ctx.shadowBlur  = 24;
+  ctx.shadowColor = glowColor;
+  ctx.fillStyle   = glowColor;
+  ctx.globalAlpha = 0.35;
+  ctx.beginPath();
+  ctx.arc(x, y, size * 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright core
+  ctx.globalAlpha = 1;
+  ctx.fillStyle   = '#ffffff';
+  ctx.shadowColor = '#ffffff';
+  ctx.shadowBlur  = 16;
+  ctx.beginPath();
+  ctx.arc(x, y, size * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════
+//  Hand rendering
+// ════════════════════════════════════════════
+// MediaPipe landmark indices
+const FINGER_TIPS  = [4, 8, 12, 16, 20];
+const FINGER_BASES = [2, 5, 9, 13, 17];   // first joint of each finger
+const WRIST        = 0;
+const PALM_CENTER  = [0, 5, 9, 13, 17];   // indices that define the palm
+
+// All connections for full-hand skeleton
+const CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [0,9],[9,10],[10,11],[11,12],
+  [0,13],[13,14],[14,15],[15,16],
+  [0,17],[17,18],[18,19],[19,20],
+  [5,9],[9,13],[13,17]
+];
+
+function renderHand(landmarks, handIdx) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const theme = getThemeColors(handIdx);
+
+  // Convert normalised coords → pixel coords (mirrored on X)
+  const pts = landmarks.map(lm => ({
+    x: (1 - lm.x) * w,
+    y: lm.y * h
+  }));
+
+  // ── Draw skeleton threads ──
+  for (const [a, b] of CONNECTIONS) {
+    drawThread(pts[a], pts[b], theme, handIdx);
+  }
+
+  // ── Draw cross-connections between fingertips for the "web" look ──
+  for (let i = 0; i < FINGER_TIPS.length - 1; i++) {
+    const a = FINGER_TIPS[i];
+    const b = FINGER_TIPS[i + 1];
+    drawThread(pts[a], pts[b], theme, handIdx);
+  }
+
+  // ── Sparkles at finger tips + wrist ──
+  FINGER_TIPS.forEach((idx, i) => {
+    const t = getThemeColors(handIdx + i);
+    drawSparkle(pts[idx].x, pts[idx].y, t.glow, 7);
+    // Spawn particles from tips
+    if (Math.random() < 0.7) spawnParticle(pts[idx].x, pts[idx].y, t.glow);
+    if (Math.random() < 0.3) spawnParticle(pts[idx].x, pts[idx].y, '#fff');
+  });
+
+  // Small sparkle at every other landmark
+  for (let i = 1; i < pts.length; i += 2) {
+    drawSparkle(pts[i].x, pts[i].y, theme.glow, 3);
+  }
+}
+
+// ════════════════════════════════════════════
+//  Cross-hand connections (all pts ↔ all pts)
+// ════════════════════════════════════════════
+function renderCrossHandThreads(lm1, lm2) {
+  const w = canvas.width;
+  const h = canvas.height;
+
+  const pts1 = lm1.map(lm => ({ x: (1 - lm.x) * w, y: lm.y * h }));
+  const pts2 = lm2.map(lm => ({ x: (1 - lm.x) * w, y: lm.y * h }));
+
+  const t1   = getThemeColors(0);
+  const t2   = getThemeColors(1);
+  const maxD = Math.sqrt(w * w + h * h);
+
+  // Pre-compute alpha for every pair — skip near-invisible threads entirely
+  const pairs = [];
+  for (let i = 0; i < pts1.length; i++) {
+    for (let j = 0; j < pts2.length; j++) {
+      const dx    = pts2[j].x - pts1[i].x;
+      const dy    = pts2[j].y - pts1[i].y;
+      const dist  = Math.sqrt(dx * dx + dy * dy);
+      const alpha = Math.max(0, 0.55 * (1 - dist / maxD));
+      if (alpha > 0.03) pairs.push({ p1: pts1[i], p2: pts2[j], alpha });
+    }
+  }
+
+  // ── BATCHED drawing — one path per layer, single stroke call ──
+  // This reduces ~1764 draw calls down to 4, regardless of hand distance.
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // Layer 1 — wide outer bloom (all 441 segments in ONE path)
+  ctx.shadowBlur  = 28;
+  ctx.shadowColor = t1.glow;
+  ctx.strokeStyle = t1.glow;
+  ctx.lineWidth   = 5;
+  ctx.globalAlpha = 0.12;
+  ctx.beginPath();
+  for (const { p1, p2 } of pairs) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+  ctx.stroke();
+
+  // Layer 2 — mid glow
+  ctx.shadowBlur  = 16;
+  ctx.shadowColor = t2.glow;
+  ctx.strokeStyle = t2.glow;
+  ctx.lineWidth   = 2;
+  ctx.globalAlpha = 0.28;
+  ctx.beginPath();
+  for (const { p1, p2 } of pairs) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+  ctx.stroke();
+
+  // Layer 3 — inner glow
+  ctx.shadowBlur  = 8;
+  ctx.shadowColor = t1.glow;
+  ctx.strokeStyle = t1.glow;
+  ctx.lineWidth   = 1;
+  ctx.globalAlpha = 0.5;
+  ctx.beginPath();
+  for (const { p1, p2 } of pairs) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+  ctx.stroke();
+
+  // Layer 4 — bright white hot core
+  ctx.shadowBlur  = 5;
+  ctx.shadowColor = '#ffffff';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth   = 0.5;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  for (const { p1, p2 } of pairs) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ════════════════════════════════════════════
+//  MediaPipe setup
+// ════════════════════════════════════════════
+let handsDetected = false;
+let hintTimer;
+
+const hands = new Hands({
+  locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+  maxNumHands: 2,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.7,
+  minTrackingConfidence: 0.5
+});
+
+function renderDrawings() {
+  for (const p of drawingPaths) {
+    if (p.points.length < 2) continue;
+    let color, innerColor;
+    if (p.theme === 'purple') { color = '#a78bfa'; innerColor = '#fff'; }
+    else if (p.theme === 'gold') { color = '#fbbf24'; innerColor = '#fff'; }
+    else if (p.theme === 'cyan') { color = '#22d3ee'; innerColor = '#fff'; }
+    else { color = '#f472b6'; innerColor = '#fff'; } // rainbow fallback
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    ctx.beginPath();
+    ctx.moveTo(p.points[0].x, p.points[0].y);
+    for (let i = 1; i < p.points.length; i++) {
+        ctx.lineTo(p.points[i].x, p.points[i].y);
+    }
+    
+    // Outer glow
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = color + '44';
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = color;
+    ctx.stroke();
+
+    // Mid
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = color;
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+
+    // Core
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = innerColor;
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+    
+    ctx.restore();
+  }
+}
+
+hands.onResults(results => {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.translate(-canvas.width, 0);
+  ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const detected = results.multiHandLandmarks && results.multiHandLandmarks.length > 0;
+
+  const dot = document.getElementById('dot');
+  const txt = document.getElementById('status-text');
+  if (detected) {
+    dot.className = 'active';
+    txt.textContent = results.multiHandLandmarks.length === 2 ? '2 hands detected' : '1 hand detected';
+    if (!handsDetected) {
+      document.getElementById('hint').classList.add('hidden');
+      clearTimeout(hintTimer);
+      handsDetected = true;
+    }
+  } else {
+    dot.className = 'ready';
+    txt.textContent = 'No hands — show yours!';
+    if (handsDetected) {
+      hintTimer = setTimeout(() => {
+        document.getElementById('hint').classList.remove('hidden');
+      }, 2000);
+      handsDetected = false;
+    }
+  }
+
+  // Draw any persistent drawings under the hands
+  renderDrawings();
+
+  if (detected) {
+    if (currentMode === 'magic') {
+      if (results.multiHandLandmarks.length === 2) {
+        renderCrossHandThreads(results.multiHandLandmarks[0], results.multiHandLandmarks[1]);
+      }
+      results.multiHandLandmarks.forEach((landmarks, i) => renderHand(landmarks, i));
+      drawParticles();
+    } else if (currentMode === 'draw') {
+      results.multiHandLandmarks.forEach((landmarks, handIdx) => {
+        const w = canvas.width;
+        const h = canvas.height;
+        const pts = landmarks.map(lm => ({ x: (1 - lm.x) * w, y: lm.y * h }));
+        
+        if (isIndexUp(pts)) {
+          const indexTip = pts[8];
+          if (!currentPaths[handIdx]) {
+              currentPaths[handIdx] = { theme: currentTheme, points: [{x: indexTip.x, y: indexTip.y}] };
+              drawingPaths.push(currentPaths[handIdx]);
+          } else {
+              currentPaths[handIdx].points.push({x: indexTip.x, y: indexTip.y});
+          }
+          
+          const tc = getThemeColors(8);
+          drawSparkle(indexTip.x, indexTip.y, tc.glow, 6);
+        } else {
+          currentPaths[handIdx] = null;
+        }
+        
+        const tTheme = getThemeColors(handIdx);
+        
+        ctx.save();
+        ctx.globalAlpha = 0.3;
+        CONNECTIONS.forEach(([a, b]) => {
+          const p1 = pts[a], p2 = pts[b];
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = tTheme.mid;
+          ctx.stroke();
+        });
+        ctx.restore();
+        
+        FINGER_TIPS.forEach((ti) => {
+             const tc = getThemeColors(handIdx + ti);
+             drawSparkle(pts[ti].x, pts[ti].y, tc.glow, 3);
+        });
+      });
+    }
+  } else {
+    currentPaths = [null, null];
+  }
+});
+
+// ════════════════════════════════════════════
+//  Camera
+// ════════════════════════════════════════════
+const camera = new Camera(video, {
+  onFrame: async () => {
+    await hands.send({ image: video });
+  },
+  width: 1280,
+  height: 720
+});
+
+camera.start().then(() => {
+  // Hide splash once camera is rolling and model is warm
+  setTimeout(() => {
+    const splash = document.getElementById('splash');
+    splash.classList.add('fade-out');
+    setTimeout(() => splash.remove(), 900);
+
+    const dot = document.getElementById('dot');
+    const txt = document.getElementById('status-text');
+    dot.className = 'ready';
+    txt.textContent = 'Show your hands!';
+
+  }, 2200);
+}).catch(err => {
+  const splash = document.getElementById('splash');
+  splash.innerHTML = `
+    <h1 style="font-size:28px">Camera Access Needed</h1>
+    <p style="color:rgba(255,100,100,0.8)">
+      Please allow camera access in your browser and reload the page.
+    </p>`;
+  console.error('Camera error:', err);
+});
+</script>
+</body>
+</html>
